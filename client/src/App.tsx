@@ -3,6 +3,8 @@ import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { AuthProvider } from "@/contexts/AuthContext";
+import { ProtectedRoute } from "@/components/ProtectedRoute";
 import NotFound from "@/pages/not-found";
 import { LandingPage } from "@/pages/LandingPage";
 import { LoginPage, RegisterPage } from "@/pages/AuthPages";
@@ -16,46 +18,207 @@ import { InterviewPrepPage } from "@/pages/InterviewPrepPage";
 function Router() {
   return (
     <Switch>
+      {/* Public Routes */}
       <Route path="/" component={LandingPage} />
       <Route path="/login" component={LoginPage} />
       <Route path="/register" component={RegisterPage} />
-      
-      {/* Candidate Routes */}
-      <Route path="/candidate" component={CandidateDashboard} />
-      <Route path="/candidate/jobs" component={JobSearchPage} />
-      <Route path="/candidate/applications" component={CandidateDashboard} />
-      <Route path="/candidate/cv" component={CVBuilderPage} />
-      <Route path="/candidate/availability" component={CandidateDashboard} />
-      <Route path="/candidate/ai-match" component={JobSearchPage} />
-      <Route path="/candidate/interview-prep" component={InterviewPrepPage} />
-      <Route path="/candidate/skills" component={CandidateDashboard} />
-      <Route path="/candidate/profile" component={CandidateDashboard} />
-      <Route path="/candidate/settings" component={CandidateDashboard} />
-      
-      {/* Recruiter Routes */}
-      <Route path="/recruiter" component={RecruiterDashboard} />
-      <Route path="/recruiter/post-job" component={RecruiterDashboard} />
-      <Route path="/recruiter/jobs" component={RecruiterDashboard} />
-      <Route path="/recruiter/candidates" component={RecruiterDashboard} />
-      <Route path="/recruiter/applications" component={RecruiterDashboard} />
-      <Route path="/recruiter/ai-screening" component={RecruiterDashboard} />
-      <Route path="/recruiter/questions" component={InterviewPrepPage} />
-      <Route path="/recruiter/profile" component={RecruiterDashboard} />
-      <Route path="/recruiter/settings" component={RecruiterDashboard} />
-      
-      {/* Admin Routes */}
-      <Route path="/admin" component={AdminDashboard} />
-      <Route path="/admin/users" component={AdminDashboard} />
-      <Route path="/admin/companies" component={AdminDashboard} />
-      <Route path="/admin/jobs" component={AdminDashboard} />
-      <Route path="/admin/analytics" component={AdminDashboard} />
-      <Route path="/admin/system" component={AdminDashboard} />
-      <Route path="/admin/profile" component={AdminDashboard} />
-      <Route path="/admin/settings" component={AdminDashboard} />
-
-      {/* Help */}
       <Route path="/help" component={LandingPage} />
-      
+
+      {/* Candidate Routes - Protected */}
+      <Route path="/candidate">
+        {() => (
+          <ProtectedRoute requiredRole="candidate">
+            <CandidateDashboard />
+          </ProtectedRoute>
+        )}
+      </Route>
+      <Route path="/candidate/jobs">
+        {() => (
+          <ProtectedRoute requiredRole="candidate">
+            <JobSearchPage />
+          </ProtectedRoute>
+        )}
+      </Route>
+      <Route path="/candidate/applications">
+        {() => (
+          <ProtectedRoute requiredRole="candidate">
+            <CandidateDashboard />
+          </ProtectedRoute>
+        )}
+      </Route>
+      <Route path="/candidate/cv">
+        {() => (
+          <ProtectedRoute requiredRole="candidate">
+            <CVBuilderPage />
+          </ProtectedRoute>
+        )}
+      </Route>
+      <Route path="/candidate/availability">
+        {() => (
+          <ProtectedRoute requiredRole="candidate">
+            <CandidateDashboard />
+          </ProtectedRoute>
+        )}
+      </Route>
+      <Route path="/candidate/ai-match">
+        {() => (
+          <ProtectedRoute requiredRole="candidate">
+            <JobSearchPage />
+          </ProtectedRoute>
+        )}
+      </Route>
+      <Route path="/candidate/interview-prep">
+        {() => (
+          <ProtectedRoute requiredRole="candidate">
+            <InterviewPrepPage />
+          </ProtectedRoute>
+        )}
+      </Route>
+      <Route path="/candidate/skills">
+        {() => (
+          <ProtectedRoute requiredRole="candidate">
+            <CandidateDashboard />
+          </ProtectedRoute>
+        )}
+      </Route>
+      <Route path="/candidate/profile">
+        {() => (
+          <ProtectedRoute requiredRole="candidate">
+            <CandidateDashboard />
+          </ProtectedRoute>
+        )}
+      </Route>
+      <Route path="/candidate/settings">
+        {() => (
+          <ProtectedRoute requiredRole="candidate">
+            <CandidateDashboard />
+          </ProtectedRoute>
+        )}
+      </Route>
+
+      {/* Recruiter Routes - Protected */}
+      <Route path="/recruiter">
+        {() => (
+          <ProtectedRoute requiredRole="recruiter">
+            <RecruiterDashboard />
+          </ProtectedRoute>
+        )}
+      </Route>
+      <Route path="/recruiter/post-job">
+        {() => (
+          <ProtectedRoute requiredRole="recruiter">
+            <RecruiterDashboard />
+          </ProtectedRoute>
+        )}
+      </Route>
+      <Route path="/recruiter/jobs">
+        {() => (
+          <ProtectedRoute requiredRole="recruiter">
+            <RecruiterDashboard />
+          </ProtectedRoute>
+        )}
+      </Route>
+      <Route path="/recruiter/candidates">
+        {() => (
+          <ProtectedRoute requiredRole="recruiter">
+            <RecruiterDashboard />
+          </ProtectedRoute>
+        )}
+      </Route>
+      <Route path="/recruiter/applications">
+        {() => (
+          <ProtectedRoute requiredRole="recruiter">
+            <RecruiterDashboard />
+          </ProtectedRoute>
+        )}
+      </Route>
+      <Route path="/recruiter/ai-screening">
+        {() => (
+          <ProtectedRoute requiredRole="recruiter">
+            <RecruiterDashboard />
+          </ProtectedRoute>
+        )}
+      </Route>
+      <Route path="/recruiter/questions">
+        {() => (
+          <ProtectedRoute requiredRole="recruiter">
+            <InterviewPrepPage />
+          </ProtectedRoute>
+        )}
+      </Route>
+      <Route path="/recruiter/profile">
+        {() => (
+          <ProtectedRoute requiredRole="recruiter">
+            <RecruiterDashboard />
+          </ProtectedRoute>
+        )}
+      </Route>
+      <Route path="/recruiter/settings">
+        {() => (
+          <ProtectedRoute requiredRole="recruiter">
+            <RecruiterDashboard />
+          </ProtectedRoute>
+        )}
+      </Route>
+
+      {/* Admin Routes - Protected */}
+      <Route path="/admin">
+        {() => (
+          <ProtectedRoute requiredRole="admin">
+            <AdminDashboard />
+          </ProtectedRoute>
+        )}
+      </Route>
+      <Route path="/admin/users">
+        {() => (
+          <ProtectedRoute requiredRole="admin">
+            <AdminDashboard />
+          </ProtectedRoute>
+        )}
+      </Route>
+      <Route path="/admin/companies">
+        {() => (
+          <ProtectedRoute requiredRole="admin">
+            <AdminDashboard />
+          </ProtectedRoute>
+        )}
+      </Route>
+      <Route path="/admin/jobs">
+        {() => (
+          <ProtectedRoute requiredRole="admin">
+            <AdminDashboard />
+          </ProtectedRoute>
+        )}
+      </Route>
+      <Route path="/admin/analytics">
+        {() => (
+          <ProtectedRoute requiredRole="admin">
+            <AdminDashboard />
+          </ProtectedRoute>
+        )}
+      </Route>
+      <Route path="/admin/system">
+        {() => (
+          <ProtectedRoute requiredRole="admin">
+            <AdminDashboard />
+          </ProtectedRoute>
+        )}
+      </Route>
+      <Route path="/admin/profile">
+        {() => (
+          <ProtectedRoute requiredRole="admin">
+            <AdminDashboard />
+          </ProtectedRoute>
+        )}
+      </Route>
+      <Route path="/admin/settings">
+        {() => (
+          <ProtectedRoute requiredRole="admin">
+            <AdminDashboard />
+          </ProtectedRoute>
+        )}
+      </Route>
+
       {/* Fallback to 404 */}
       <Route component={NotFound} />
     </Switch>
@@ -65,10 +228,12 @@ function Router() {
 function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <TooltipProvider>
-        <Toaster />
-        <Router />
-      </TooltipProvider>
+      <AuthProvider>
+        <TooltipProvider>
+          <Toaster />
+          <Router />
+        </TooltipProvider>
+      </AuthProvider>
     </QueryClientProvider>
   );
 }

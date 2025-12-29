@@ -5,6 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { MessageCircle, X, Send, Bot, User, Sparkles, Minimize2 } from "lucide-react";
+import { apiRequest } from "@/lib/queryClient";
 
 interface Message {
   id: string;
@@ -42,35 +43,28 @@ export function ChatBot({ initialMessages = [] }: ChatBotProps) {
 
     setMessages((prev) => [...prev, userMessage]);
     setInput("");
-
-    // todo: remove mock functionality - simulate bot response
-    setTimeout(() => {
-      const botResponse: Message = {
-        id: (Date.now() + 1).toString(),
-        content: getAIResponse(input),
-        sender: "bot",
-        timestamp: new Date(),
-      };
-      setMessages((prev) => [...prev, botResponse]);
-    }, 1000);
-  };
-
-  // todo: remove mock functionality
-  const getAIResponse = (query: string): string => {
-    const lowerQuery = query.toLowerCase();
-    if (lowerQuery.includes("job") || lowerQuery.includes("position")) {
-      return "I found several positions matching your profile! Based on your skills, I recommend checking out the Senior Developer roles at TechCorp and InnovateLabs. Would you like me to show you the details?";
-    }
-    if (lowerQuery.includes("resume") || lowerQuery.includes("cv")) {
-      return "Great question! I can help you generate a professional CV. Would you like me to analyze your current profile and suggest improvements, or create a new CV from scratch?";
-    }
-    if (lowerQuery.includes("interview")) {
-      return "I can help you prepare for interviews! I can generate practice questions based on specific job descriptions or help you with common behavioral interview questions. What would you prefer?";
-    }
-    if (lowerQuery.includes("skill")) {
-      return "Based on market trends, I recommend developing skills in cloud computing (AWS/GCP), AI/ML basics, and system design. These are highly sought after by employers in your field. Would you like resources to learn these?";
-    }
-    return "I'd be happy to help with that! Could you tell me more about what you're looking for? I can assist with job searches, resume optimization, interview preparation, or skill development recommendations.";
+    void (async () => {
+      try {
+        const res = await apiRequest("POST", "/api/chat", { message: userMessage.content });
+        const data = await res.json();
+        const reply: string = data.reply ?? "I can help with job search, resume tips, and interview prep.";
+        const botResponse: Message = {
+          id: (Date.now() + 1).toString(),
+          content: reply,
+          sender: "bot",
+          timestamp: new Date(),
+        };
+        setMessages((prev) => [...prev, botResponse]);
+      } catch {
+        const botResponse: Message = {
+          id: (Date.now() + 1).toString(),
+          content: "Sorry, I couldn't process that right now.",
+          sender: "bot",
+          timestamp: new Date(),
+        };
+        setMessages((prev) => [...prev, botResponse]);
+      }
+    })();
   };
 
   if (!isOpen) {

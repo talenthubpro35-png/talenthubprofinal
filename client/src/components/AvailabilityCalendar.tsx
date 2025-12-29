@@ -11,6 +11,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Calendar, Clock } from "lucide-react";
+import { apiRequest } from "@/lib/queryClient";
 
 interface AvailabilityCalendarProps {
   onSave?: (availability: AvailabilityData) => void;
@@ -193,7 +194,17 @@ export function AvailabilityCalendar({ onSave }: AvailabilityCalendarProps) {
 
         <Button
           className="w-full"
-          onClick={() => onSave?.(availability)}
+          onClick={() => {
+            if (onSave) {
+              onSave(availability);
+            } else {
+              void (async () => {
+                try {
+                  await apiRequest("POST", "/api/availability", availability);
+                } catch {}
+              })();
+            }
+          }}
           data-testid="button-save-availability"
         >
           Save Availability

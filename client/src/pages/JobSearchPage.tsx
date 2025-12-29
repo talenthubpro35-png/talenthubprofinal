@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/AppSidebar";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -27,104 +27,89 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import { Bell, SlidersHorizontal, X } from "lucide-react";
+import { jobs, candidates, ai } from "@/lib/api";
+import { useApi, useApiMutation } from "@/hooks/use-api";
+import { Skeleton } from "@/components/ui/skeleton";
 
-// todo: remove mock functionality
-const mockJobs = [
-  {
-    id: "1",
-    title: "Senior Frontend Developer",
-    company: "TechCorp Inc.",
-    location: "San Francisco, CA",
-    salary: "$140k - $180k",
-    type: "Full-time" as const,
-    skills: ["React", "TypeScript", "Node.js", "GraphQL", "AWS"],
-    matchScore: 92,
-    postedDate: "2 days ago",
-  },
-  {
-    id: "2",
-    title: "Full Stack Engineer",
-    company: "StartupXYZ",
-    location: "Remote",
-    salary: "$120k - $160k",
-    type: "Remote" as const,
-    skills: ["React", "Python", "AWS", "PostgreSQL", "Docker"],
-    matchScore: 87,
-    postedDate: "3 days ago",
-  },
-  {
-    id: "3",
-    title: "React Developer",
-    company: "InnovateLabs",
-    location: "New York, NY",
-    salary: "$100k - $130k",
-    type: "Full-time" as const,
-    skills: ["React", "JavaScript", "CSS", "REST APIs"],
-    matchScore: 78,
-    postedDate: "1 week ago",
-  },
-  {
-    id: "4",
-    title: "Backend Engineer",
-    company: "DataFlow Systems",
-    location: "Austin, TX",
-    salary: "$130k - $170k",
-    type: "Full-time" as const,
-    skills: ["Python", "Go", "Kubernetes", "PostgreSQL"],
-    matchScore: 65,
-    postedDate: "4 days ago",
-  },
-  {
-    id: "5",
-    title: "DevOps Engineer",
-    company: "CloudTech",
-    location: "Remote",
-    salary: "$120k - $150k",
-    type: "Remote" as const,
-    skills: ["AWS", "Terraform", "Docker", "Kubernetes", "CI/CD"],
-    matchScore: 72,
-    postedDate: "5 days ago",
-  },
-  {
-    id: "6",
-    title: "Software Engineer",
-    company: "Enterprise Corp",
-    location: "Seattle, WA",
-    salary: "$150k - $200k",
-    type: "Full-time" as const,
-    skills: ["Java", "Spring", "Microservices", "AWS"],
-    matchScore: 58,
-    postedDate: "1 week ago",
-  },
-];
+type SkillMatch = { skill: string; matched: boolean };
 
-// todo: remove mock functionality
-const mockMatchedSkills = [
-  { skill: "React", matched: true },
-  { skill: "TypeScript", matched: true },
-  { skill: "Node.js", matched: true },
-  { skill: "GraphQL", matched: false },
-  { skill: "AWS", matched: false },
-];
+const jobTypes = ["full-time", "part-time", "contract", "remote"];
 
-const jobTypes = ["Full-time", "Part-time", "Contract", "Remote"];
-const experienceLevels = ["Entry Level", "Mid Level", "Senior", "Lead", "Executive"];
+interface Job {
+  id: string;
+  title: string;
+  description: string;
+  location?: string;
+  requiredSkills?: string[];
+  salary_min?: number;
+  salary_max?: number;
+  jobType?: string;
+  isActive?: boolean;
+  recruiterId?: string;
+}
+
+interface CandidateProfile {
+  id: string;
+  userId: string;
+  firstName?: string;
+  lastName?: string;
+  bio?: string;
+  location?: string;
+  skills?: string[];
+  experience?: number;
+  headline?: string;
+}
 
 export function JobSearchPage() {
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedJob, setSelectedJob] = useState<typeof mockJobs[0] | null>(mockJobs[0]);
+  const [selectedJob, setSelectedJob] = useState<Job | null>(null);
+  const [matchScore, setMatchScore] = useState<number>(0);
+  const [matchedSkills, setMatchedSkills] = useState<SkillMatch[]>([]);
   const [filters, setFilters] = useState({
     jobTypes: [] as string[],
-    experienceLevels: [] as string[],
     salaryRange: [50, 200],
     location: "",
   });
   const [activeFilters, setActiveFilters] = useState<string[]>([]);
 
+  // Fetch jobs from API
+  const { data: jobsList, loading: jobsLoading } = useApi(
+    () => jobs.getAll(),
+    true
+  );
+
+  // Fetch candidate profile for skill matching
+  const { data: candidateProfile } = useApi(
+    () => candidates.getMe().catch(() => null) as Promise<CandidateProfile | null>,
+    true
+  );
+
   const sidebarStyle = {
     "--sidebar-width": "16rem",
     "--sidebar-width-icon": "3rem",
   };
+
+  // Set first job as selected when jobs load
+  useEffect(() => {
+    if (Array.isArray(jobsList) && jobsList.length > 0 && !selectedJob) {
+      setSelectedJob(jobsList[0]);
+    }
+  }, [jobsList, selectedJob]);
+
+  // Calculate match score when job is selected
+  useEffect(() => {
+    if (selectedJob && candidateProfile?.skills) {
+      ai.matchScore(candidateProfile.skills, selectedJob.requiredSkills || [])
+        .then((result: any) => {
+          setMatchScore(result.score);
+          setMatchedSkills(result.matchedSkills || []);
+        })
+        .catch(() => {
+          setMatchScore(0);
+          setMatchedSkills([]);
+        });
+    }
+  }, [selectedJob, candidateProfile]);
 
   const toggleFilter = (category: string, value: string) => {
     const key = category as keyof typeof filters;
@@ -143,12 +128,35 @@ export function JobSearchPage() {
   const clearFilters = () => {
     setFilters({
       jobTypes: [],
-      experienceLevels: [],
       salaryRange: [50, 200],
       location: "",
     });
     setActiveFilters([]);
   };
+
+  // Filter jobs based on criteria
+  const filteredJobs = (Array.isArray(jobsList) ? jobsList : []).filter((job: Job) => {
+    const matchesSearch =
+      job.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      job.description.toLowerCase().includes(searchQuery.toLowerCase());
+
+    const matchesJobType =
+      filters.jobTypes.length === 0 ||
+      filters.jobTypes.includes(job.jobType?.toLowerCase() || "");
+
+    const matchesSalary =
+      !job.salary_min ||
+      !job.salary_max ||
+      (job.salary_min / 1000 >= filters.salaryRange[0] &&
+        job.salary_max / 1000 <= filters.salaryRange[1]);
+
+    const matchesLocation =
+      !filters.location ||
+      job.location?.toLowerCase().includes(filters.location.toLowerCase());
+
+    return matchesSearch && matchesJobType && matchesSalary && matchesLocation;
+  });
+
 
   return (
     <SidebarProvider style={sidebarStyle as React.CSSProperties}>
@@ -210,20 +218,6 @@ export function JobSearchPage() {
                           </div>
 
                           <div className="space-y-3">
-                            <Label>Experience Level</Label>
-                            {experienceLevels.map((level) => (
-                              <div key={level} className="flex items-center gap-2">
-                                <Checkbox
-                                  id={level}
-                                  checked={filters.experienceLevels.includes(level)}
-                                  onCheckedChange={() => toggleFilter("experienceLevels", level)}
-                                />
-                                <Label htmlFor={level} className="font-normal">{level}</Label>
-                              </div>
-                            ))}
-                          </div>
-
-                          <div className="space-y-3">
                             <Label>Salary Range (${filters.salaryRange[0]}k - ${filters.salaryRange[1]}k)</Label>
                             <Slider
                               value={filters.salaryRange}
@@ -244,12 +238,12 @@ export function JobSearchPage() {
                                 <SelectValue placeholder="Any location" />
                               </SelectTrigger>
                               <SelectContent>
-                                <SelectItem value="any">Any location</SelectItem>
-                                <SelectItem value="remote">Remote only</SelectItem>
-                                <SelectItem value="sf">San Francisco, CA</SelectItem>
-                                <SelectItem value="nyc">New York, NY</SelectItem>
-                                <SelectItem value="seattle">Seattle, WA</SelectItem>
-                                <SelectItem value="austin">Austin, TX</SelectItem>
+                                <SelectItem value="">Any location</SelectItem>
+                                <SelectItem value="remote">Remote</SelectItem>
+                                <SelectItem value="san francisco">San Francisco</SelectItem>
+                                <SelectItem value="new york">New York</SelectItem>
+                                <SelectItem value="seattle">Seattle</SelectItem>
+                                <SelectItem value="austin">Austin</SelectItem>
                               </SelectContent>
                             </Select>
                           </div>
@@ -280,25 +274,53 @@ export function JobSearchPage() {
                   )}
 
                   <div className="text-sm text-muted-foreground">
-                    {mockJobs.length} jobs found
+                    {jobsLoading ? "Loading jobs..." : `${filteredJobs.length} jobs found`}
                   </div>
 
                   <div className="space-y-4">
-                    {mockJobs.map((job) => (
-                      <div
-                        key={job.id}
-                        className={`cursor-pointer rounded-lg transition-colors ${
-                          selectedJob?.id === job.id ? "ring-2 ring-primary" : ""
-                        }`}
-                        onClick={() => setSelectedJob(job)}
-                      >
-                        <JobCard
-                          {...job}
-                          onApply={() => console.log("Applying to", job.title)}
-                          onViewDetails={() => setSelectedJob(job)}
-                        />
-                      </div>
-                    ))}
+                    {jobsLoading ? (
+                      Array(3)
+                        .fill(0)
+                        .map((_, i) => (
+                          <Skeleton key={i} className="h-24 w-full" />
+                        ))
+                    ) : filteredJobs.length === 0 ? (
+                      <Card>
+                        <CardContent className="pt-6">
+                          <p className="text-center text-muted-foreground">
+                            No jobs found matching your criteria
+                          </p>
+                        </CardContent>
+                      </Card>
+                    ) : (
+                      filteredJobs.map((job: Job) => (
+                        <div
+                          key={job.id}
+                          className={`cursor-pointer rounded-lg transition-colors ${
+                            selectedJob?.id === job.id ? "ring-2 ring-primary" : ""
+                          }`}
+                          onClick={() => setSelectedJob(job)}
+                        >
+                          <JobCard
+                            id={job.id}
+                            title={job.title}
+                            company={job.recruiterId || "Company"}
+                            location={job.location || "Not specified"}
+                            salary={
+                              job.salary_min && job.salary_max
+                                ? `$${job.salary_min / 1000}k - $${job.salary_max / 1000}k`
+                                : "Not specified"
+                            }
+                            type={(job.jobType || "full-time") as "Full-time" | "Part-time" | "Contract" | "Remote"}
+                            skills={job.requiredSkills || []}
+                            matchScore={selectedJob?.id === job.id ? matchScore : 0}
+                            postedDate="Recently"
+                            onApply={() => console.log("Applying to", job.title)}
+                            onViewDetails={() => setSelectedJob(job)}
+                          />
+                        </div>
+                      ))
+                    )}
                   </div>
                 </div>
               </div>
@@ -311,35 +333,39 @@ export function JobSearchPage() {
                         <div className="flex items-start justify-between gap-4">
                           <div>
                             <CardTitle className="text-xl">{selectedJob.title}</CardTitle>
-                            <p className="text-muted-foreground">{selectedJob.company}</p>
+                            <p className="text-muted-foreground">{selectedJob.recruiterId || "Company"}</p>
                           </div>
-                          <Badge variant="secondary">{selectedJob.type}</Badge>
+                          <Badge variant="secondary" className="capitalize">{selectedJob.jobType || "full-time"}</Badge>
                         </div>
                       </CardHeader>
                       <CardContent className="space-y-6">
                         <div className="grid grid-cols-2 gap-4 text-sm">
                           <div>
                             <span className="text-muted-foreground">Location</span>
-                            <p className="font-medium">{selectedJob.location}</p>
+                            <p className="font-medium">{selectedJob.location || "Not specified"}</p>
                           </div>
                           <div>
                             <span className="text-muted-foreground">Salary</span>
-                            <p className="font-medium">{selectedJob.salary}</p>
+                            <p className="font-medium">
+                              {selectedJob.salary_min && selectedJob.salary_max
+                                ? `$${selectedJob.salary_min / 1000}k - $${selectedJob.salary_max / 1000}k`
+                                : "Not specified"}
+                            </p>
                           </div>
                           <div>
-                            <span className="text-muted-foreground">Posted</span>
-                            <p className="font-medium">{selectedJob.postedDate}</p>
+                            <span className="text-muted-foreground">Job Type</span>
+                            <p className="font-medium capitalize">{selectedJob.jobType || "full-time"}</p>
                           </div>
                           <div>
                             <span className="text-muted-foreground">Match Score</span>
-                            <p className="font-medium text-primary">{selectedJob.matchScore}%</p>
+                            <p className="font-medium text-primary">{matchScore}%</p>
                           </div>
                         </div>
 
                         <div>
                           <h3 className="font-semibold mb-2">Required Skills</h3>
                           <div className="flex flex-wrap gap-2">
-                            {selectedJob.skills.map((skill) => (
+                            {(selectedJob.requiredSkills || []).map((skill) => (
                               <Badge key={skill} variant="secondary">{skill}</Badge>
                             ))}
                           </div>
@@ -347,9 +373,8 @@ export function JobSearchPage() {
 
                         <div>
                           <h3 className="font-semibold mb-2">Job Description</h3>
-                          <p className="text-sm text-muted-foreground">
-                            We are looking for an experienced {selectedJob.title} to join our team at {selectedJob.company}. 
-                            The ideal candidate will have strong experience with {selectedJob.skills.slice(0, 3).join(", ")} 
+                          <p className="text-sm text-muted-foreground line-clamp-6">
+                            {selectedJob.description} 
                             and a passion for building great products.
                           </p>
                         </div>
@@ -366,9 +391,9 @@ export function JobSearchPage() {
                     </Card>
 
                     <AIMatchScore
-                      score={selectedJob.matchScore}
+                      score={matchScore}
                       jobTitle={selectedJob.title}
-                      matchedSkills={mockMatchedSkills}
+                      matchedSkills={matchedSkills}
                     />
                   </div>
                 ) : (

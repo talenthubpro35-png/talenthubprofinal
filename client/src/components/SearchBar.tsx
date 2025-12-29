@@ -23,6 +23,13 @@ export function SearchBar({
     onSearch?.(query);
   };
 
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const newQuery = e.target.value;
+    setQuery(newQuery);
+    // Search as you type
+    onSearch?.(newQuery);
+  };
+
   return (
     <form onSubmit={handleSubmit} className="flex gap-2">
       <div className="relative flex-1">
@@ -31,7 +38,7 @@ export function SearchBar({
           type="search"
           placeholder={placeholder}
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={handleChange}
           className="pl-9"
           data-testid="input-search"
         />

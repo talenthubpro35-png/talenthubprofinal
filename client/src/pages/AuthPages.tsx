@@ -1,29 +1,70 @@
-import { useState } from "react";
-import { Link, useLocation } from "wouter";
+import { useState, useEffect } from "react";
+import { Link, useLocation, useSearch } from "wouter";
+import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { ThemeToggle } from "@/components/ThemeToggle";
-import { Briefcase, Users, Building2, ArrowLeft, Eye, EyeOff } from "lucide-react";
+import { Briefcase, Users, Building2, ArrowLeft, Eye, EyeOff, AlertCircle } from "lucide-react";
 
 export function LoginPage() {
   const [, setLocation] = useLocation();
+  const searchParams = useSearch();
+  const { login, user, isAuthenticated, error: authError } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  // Get redirect URL from query params
+  const getRedirectUrl = () => {
+    const params = new URLSearchParams(searchParams);
+    return params.get("redirect") || null;
+  };
+
+  // Redirect if already authenticated
+  useEffect(() => {
+    if (isAuthenticated && user) {
+      const redirectUrl = getRedirectUrl();
+      if (redirectUrl) {
+        setLocation(decodeURIComponent(redirectUrl));
+      } else {
+        // Redirect to appropriate dashboard based on role
+        const dashboardPath = user.role === "admin" ? "/admin"
+          : user.role === "recruiter" ? "/recruiter"
+          : "/candidate";
+        setLocation(dashboardPath);
+      }
+    }
+  }, [isAuthenticated, user, setLocation]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    setIsLoading(true);
-    // todo: remove mock functionality - simulate login
-    console.log("Logging in with:", { email, password });
-    setTimeout(() => {
+    setError("");
+
+    try {
+      setIsLoading(true);
+      const userData = await login(email, password);
+
+      // Redirect based on user role after successful login
+      const redirectUrl = getRedirectUrl();
+      if (redirectUrl) {
+        setLocation(decodeURIComponent(redirectUrl));
+      } else {
+        const dashboardPath = userData.role === "admin" ? "/admin"
+          : userData.role === "recruiter" ? "/recruiter"
+          : "/candidate";
+        setLocation(dashboardPath);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Invalid credentials. Please try again.");
+    } finally {
       setIsLoading(false);
-      setLocation("/candidate");
-    }, 1000);
+    }
   };
 
   return (
@@ -50,11 +91,17 @@ export function LoginPage() {
           </CardHeader>
           <CardContent>
             <form onSubmit={handleLogin} className="space-y-4">
+              {error && (
+                <Alert variant="destructive">
+                  <AlertCircle className="h-4 w-4" />
+                  <AlertDescription>{error}</AlertDescription>
+                </Alert>
+              )}
               <div className="space-y-2">
-                <Label htmlFor="email">Email</Label>
+                <Label htmlFor="email">Email or Username</Label>
                 <Input
                   id="email"
-                  type="email"
+                  type="text"
                   placeholder="name@example.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
@@ -114,6 +161,8 @@ export function LoginPage() {
 
 export function RegisterPage() {
   const [, setLocation] = useLocation();
+  const searchParams = useSearch();
+  const { register, user, isAuthenticated } = useAuth();
   const [selectedRole, setSelectedRole] = useState<"candidate" | "recruiter">("candidate");
   const [formData, setFormData] = useState({
     name: "",
@@ -123,16 +172,62 @@ export function RegisterPage() {
     company: "",
   });
   const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  // Get redirect URL from query params
+  const getRedirectUrl = () => {
+    const params = new URLSearchParams(searchParams);
+    return params.get("redirect") || null;
+  };
+
+  // Redirect if already authenticated
+  useEffect(() => {
+    if (isAuthenticated && user) {
+      const redirectUrl = getRedirectUrl();
+      if (redirectUrl) {
+        setLocation(decodeURIComponent(redirectUrl));
+      } else {
+        const dashboardPath = user.role === "admin" ? "/admin"
+          : user.role === "recruiter" ? "/recruiter"
+          : "/candidate";
+        setLocation(dashboardPath);
+      }
+    }
+  }, [isAuthenticated, user, setLocation]);
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
-    setIsLoading(true);
-    // todo: remove mock functionality - simulate registration
-    console.log("Registering:", { ...formData, role: selectedRole });
-    setTimeout(() => {
+    setError("");
+
+    if (formData.password !== formData.confirmPassword) {
+      setError("Passwords do not match");
+      return;
+    }
+
+    if (formData.password.length < 6) {
+      setError("Password must be at least 6 characters long");
+      return;
+    }
+
+    try {
+      setIsLoading(true);
+      const userData = await register(formData.email, formData.password, selectedRole);
+
+      // Redirect based on user role after successful registration
+      const redirectUrl = getRedirectUrl();
+      if (redirectUrl) {
+        setLocation(decodeURIComponent(redirectUrl));
+      } else {
+        const dashboardPath = userData.role === "admin" ? "/admin"
+          : userData.role === "recruiter" ? "/recruiter"
+          : "/candidate";
+        setLocation(dashboardPath);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Registration failed. Please try again.");
+    } finally {
       setIsLoading(false);
-      setLocation(`/${selectedRole}`);
-    }, 1000);
+    }
   };
 
   return (
@@ -171,6 +266,12 @@ export function RegisterPage() {
               </TabsList>
 
               <form onSubmit={handleRegister} className="space-y-4">
+                {error && (
+                  <Alert variant="destructive">
+                    <AlertCircle className="h-4 w-4" />
+                    <AlertDescription>{error}</AlertDescription>
+                  </Alert>
+                )}
                 <div className="space-y-2">
                   <Label htmlFor="name">Full Name</Label>
                   <Input

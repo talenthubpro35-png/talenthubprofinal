@@ -1,13 +1,12 @@
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/AppSidebar";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { InterviewQuestions } from "@/components/InterviewQuestions";
 import { ChatBot } from "@/components/ChatBot";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Select,
@@ -16,7 +15,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Bell, Sparkles, MessageSquare } from "lucide-react";
+import { Bell, Sparkles, MessageSquare, Briefcase, Edit3 } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { apiRequest } from "@/lib/queryClient";
+import { useAuth } from "@/contexts/AuthContext";
 
 // todo: remove mock functionality
 const mockQuestions = [
@@ -59,26 +63,83 @@ const mockQuestions = [
 ];
 
 export function InterviewPrepPage() {
-  const [jobTitle, setJobTitle] = useState("Senior Frontend Developer");
-  const [jobDescription, setJobDescription] = useState("");
+  const { user } = useAuth();
+  const [selectedJobId, setSelectedJobId] = useState<string>("");
+  const [customJobTitle, setCustomJobTitle] = useState<string>("");
+  const [customCompany, setCustomCompany] = useState<string>("");
+  const [customJobDescription, setCustomJobDescription] = useState<string>("");
+  const [jobInputMode, setJobInputMode] = useState<"applications" | "custom">("custom");
   const [questionType, setQuestionType] = useState("all");
   const [difficulty, setDifficulty] = useState("all");
   const [questions, setQuestions] = useState(mockQuestions);
   const [isGenerating, setIsGenerating] = useState(false);
+  const [practiceAnswers, setPracticeAnswers] = useState<Record<string, string>>({});
+
+  // Fetch candidate's applications
+  const { data: applicationsData } = useQuery({
+    queryKey: ["/api/applications/me"],
+    queryFn: async () => {
+      const res = await apiRequest("GET", "/api/applications/me");
+      return res.json();
+    },
+    enabled: !!user,
+  });
+
+  const applications = applicationsData || [];
 
   const sidebarStyle = {
     "--sidebar-width": "16rem",
     "--sidebar-width-icon": "3rem",
   };
 
-  const handleGenerateQuestions = () => {
-    setIsGenerating(true);
-    // todo: remove mock functionality
-    console.log("Generating questions for:", { jobTitle, jobDescription, questionType, difficulty });
-    setTimeout(() => {
+  const handleGenerateQuestions = async () => {
+    if (!user) return;
+
+    // Validate inputs based on mode
+    if (jobInputMode === "applications" && !selectedJobId) return;
+    if (jobInputMode === "custom" && !customJobTitle.trim()) return;
+
+    try {
+      setIsGenerating(true);
+
+      let requestBody: any = {
+        candidateId: user.id,
+      };
+
+      if (jobInputMode === "applications") {
+        requestBody.jobId = selectedJobId;
+      } else {
+        requestBody.jobTitle = customJobTitle;
+        requestBody.company = customCompany || "the company";
+        if (customJobDescription.trim()) {
+          // Extract skills from job description (simple approach)
+          const skills = customJobDescription
+            .split(/[,\n;]/)
+            .map(s => s.trim())
+            .filter(Boolean)
+            .slice(0, 10);
+          requestBody.skills = skills;
+        }
+      }
+
+      const res = await apiRequest("POST", "/api/interview/generate", requestBody);
+      const data = await res.json();
+      if (Array.isArray(data.questions)) {
+        setQuestions(data.questions);
+        // Reset practice answers when generating new questions
+        setPracticeAnswers({});
+      }
+    } catch (error) {
+      console.error("Failed to generate questions:", error);
+    } finally {
       setIsGenerating(false);
-    }, 2000);
+    }
   };
+
+  const selectedApplication = applications.find((app: any) => app.jobId === selectedJobId);
+  const displayJobTitle = jobInputMode === "applications"
+    ? (selectedApplication?.jobTitle || "No job selected")
+    : (customJobTitle || "Custom Job");
 
   return (
     <SidebarProvider style={sidebarStyle as React.CSSProperties}>
@@ -115,17 +176,90 @@ export function InterviewPrepPage() {
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-6">
+                  <Tabs value={jobInputMode} onValueChange={(v) => setJobInputMode(v as "applications" | "custom")}>
+                    <TabsList className="grid w-full grid-cols-2">
+                      <TabsTrigger value="custom">
+                        <Edit3 className="h-4 w-4 mr-2" />
+                        Enter Job Details
+                      </TabsTrigger>
+                      <TabsTrigger value="applications">
+                        <Briefcase className="h-4 w-4 mr-2" />
+                        My Applications
+                      </TabsTrigger>
+                    </TabsList>
+
+                    <TabsContent value="custom" className="space-y-4 mt-4">
+                      <div className="space-y-2">
+                        <Label htmlFor="customJobTitle">Job Title *</Label>
+                        <Input
+                          id="customJobTitle"
+                          value={customJobTitle}
+                          onChange={(e) => setCustomJobTitle(e.target.value)}
+                          placeholder="e.g., Senior Full Stack Developer"
+                          data-testid="input-custom-job-title"
+                        />
+                      </div>
+
+                      <div className="space-y-2">
+                        <Label htmlFor="customCompany">Company Name (Optional)</Label>
+                        <Input
+                          id="customCompany"
+                          value={customCompany}
+                          onChange={(e) => setCustomCompany(e.target.value)}
+                          placeholder="e.g., Google, Microsoft, Startup XYZ"
+                          data-testid="input-custom-company"
+                        />
+                      </div>
+
+                      <div className="space-y-2">
+                        <Label htmlFor="customJobDescription">
+                          Job Description / Required Skills (Optional)
+                        </Label>
+                        <Textarea
+                          id="customJobDescription"
+                          value={customJobDescription}
+                          onChange={(e) => setCustomJobDescription(e.target.value)}
+                          placeholder="Paste job description or list required skills (React, Node.js, TypeScript, etc.)"
+                          className="min-h-32"
+                          data-testid="textarea-custom-job-description"
+                        />
+                        <p className="text-xs text-muted-foreground">
+                          Add job description or skills to get more relevant technical questions
+                        </p>
+                      </div>
+                    </TabsContent>
+
+                    <TabsContent value="applications" className="space-y-4 mt-4">
+                      <div className="space-y-2">
+                        <Label htmlFor="jobSelect">Select a Job You Applied For</Label>
+                        <Select value={selectedJobId} onValueChange={setSelectedJobId}>
+                          <SelectTrigger data-testid="select-job">
+                            <SelectValue placeholder="Select a job..." />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {applications.length === 0 ? (
+                              <SelectItem value="none" disabled>
+                                No applications found
+                              </SelectItem>
+                            ) : (
+                              applications.map((app: any) => (
+                                <SelectItem key={app.id} value={app.jobId}>
+                                  {app.jobTitle || "Unknown Job"} - {app.company || "Unknown Company"}
+                                </SelectItem>
+                              ))
+                            )}
+                          </SelectContent>
+                        </Select>
+                        {applications.length === 0 && (
+                          <p className="text-sm text-muted-foreground">
+                            You haven't applied to any jobs yet. Switch to "Enter Job Details" to generate questions for any role.
+                          </p>
+                        )}
+                      </div>
+                    </TabsContent>
+                  </Tabs>
+
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div className="space-y-2">
-                      <Label htmlFor="jobTitle">Job Title</Label>
-                      <Input
-                        id="jobTitle"
-                        value={jobTitle}
-                        onChange={(e) => setJobTitle(e.target.value)}
-                        placeholder="e.g., Senior Frontend Developer"
-                        data-testid="input-job-title"
-                      />
-                    </div>
                     <div className="space-y-2">
                       <Label htmlFor="questionType">Question Type</Label>
                       <Select value={questionType} onValueChange={setQuestionType}>
@@ -136,26 +270,11 @@ export function InterviewPrepPage() {
                           <SelectItem value="all">All Types</SelectItem>
                           <SelectItem value="technical">Technical</SelectItem>
                           <SelectItem value="behavioral">Behavioral</SelectItem>
-                          <SelectItem value="situational">Situational</SelectItem>
+                          <SelectItem value="company">Company-Specific</SelectItem>
                         </SelectContent>
                       </Select>
                     </div>
-                  </div>
-
-                  <div className="space-y-2">
-                    <Label htmlFor="jobDescription">Job Description (Optional)</Label>
-                    <Textarea
-                      id="jobDescription"
-                      value={jobDescription}
-                      onChange={(e) => setJobDescription(e.target.value)}
-                      placeholder="Paste the job description here for more relevant questions..."
-                      className="min-h-24"
-                      data-testid="textarea-job-description"
-                    />
-                  </div>
-
-                  <div className="flex items-center gap-4">
-                    <div className="space-y-2 flex-1">
+                    <div className="space-y-2">
                       <Label htmlFor="difficulty">Difficulty</Label>
                       <Select value={difficulty} onValueChange={setDifficulty}>
                         <SelectTrigger data-testid="select-difficulty">
@@ -169,26 +288,31 @@ export function InterviewPrepPage() {
                         </SelectContent>
                       </Select>
                     </div>
-                    <div className="flex-1">
-                      <Button
-                        onClick={handleGenerateQuestions}
-                        disabled={isGenerating || !jobTitle}
-                        className="w-full mt-7 gap-2"
-                        data-testid="button-generate"
-                      >
-                        <Sparkles className="h-4 w-4" />
-                        {isGenerating ? "Generating..." : "Generate Questions"}
-                      </Button>
-                    </div>
                   </div>
+
+                  <Button
+                    onClick={handleGenerateQuestions}
+                    disabled={
+                      isGenerating ||
+                      (jobInputMode === "applications" && !selectedJobId) ||
+                      (jobInputMode === "custom" && !customJobTitle.trim())
+                    }
+                    className="w-full gap-2"
+                    data-testid="button-generate"
+                  >
+                    <Sparkles className="h-4 w-4" />
+                    {isGenerating ? "Generating..." : "Generate Questions"}
+                  </Button>
                 </CardContent>
               </Card>
 
               <InterviewQuestions
-                jobTitle={jobTitle}
+                jobTitle={displayJobTitle}
                 questions={questions}
                 onGenerateMore={handleGenerateQuestions}
                 isGenerating={isGenerating}
+                practiceAnswers={practiceAnswers}
+                onPracticeAnswerChange={setPracticeAnswers}
               />
 
               <Card>
